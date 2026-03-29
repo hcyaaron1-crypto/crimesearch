@@ -1,65 +1,160 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import React, { useState } from 'react';
+import { Card, Input, Tag, Typography, Row, Col, Badge, Space } from 'antd';
+import { SearchOutlined, CalculatorOutlined } from '@ant-design/icons';
+import Link from 'next/link';
+import { allCrimes, crimeCategories, searchCrimes } from '@/data/crimes';
+import type { Crime } from '@/lib/types';
+
+const { Title, Paragraph, Text } = Typography;
+const { Search } = Input;
+
+const hotCrimes = ['theft', 'fraud', 'intentional-injury', 'dangerous-driving', 'traffic-accident', 'bribery', 'drug-trafficking', 'robbery'];
+
+const categoryColors: Record<string, string> = {
+  '危害公共安全罪': 'red',
+  '破坏社会主义市场经济秩序罪': 'orange',
+  '侵犯公民人身权利、民主权利罪': 'volcano',
+  '侵犯财产罪': 'gold',
+  '妨害社会管理秩序罪': 'purple',
+  '贪污贿赂罪': 'blue',
+};
+
+export default function HomePage() {
+  const [searchResult, setSearchResult] = useState<Crime[]>(allCrimes);
+  const [searchKeyword, setSearchKeyword] = useState('');
+
+  const handleSearch = (value: string) => {
+    setSearchKeyword(value);
+    setSearchResult(searchCrimes(value));
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div>
+      {/* Hero Section */}
+      <div className="text-center mb-8 pt-4">
+        <Title level={2}>刑事量刑查询工具</Title>
+        <Paragraph className="text-lg text-gray-500">
+          基于《中华人民共和国刑法》及最高人民法院《量刑指导意见》
+        </Paragraph>
+        <div className="max-w-xl mx-auto mt-6">
+          <Search
+            placeholder="搜索罪名、法条（如：盗窃罪、第264条）"
+            allowClear
+            enterButton={<><SearchOutlined /> 搜索</>}
+            size="large"
+            onSearch={handleSearch}
+            onChange={(e) => handleSearch(e.target.value)}
+          />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </div>
+
+      {/* Hot Crimes */}
+      <Card className="mb-6" title="常见罪名快捷入口">
+        <Space size={[8, 8]} wrap>
+          {hotCrimes.map((id) => {
+            const crime = allCrimes.find((c) => c.id === id);
+            if (!crime) return null;
+            return (
+              <Link key={id} href={`/calculator?crime=${id}`}>
+                <Tag
+                  color={categoryColors[crime.category] || 'blue'}
+                  className="text-sm px-3 py-1 cursor-pointer hover:opacity-80"
+                >
+                  <CalculatorOutlined className="mr-1" />
+                  {crime.name}
+                </Tag>
+              </Link>
+            );
+          })}
+        </Space>
+      </Card>
+
+      {/* Crime Categories */}
+      {searchKeyword ? (
+        <Card title={`搜索结果（${searchResult.length}个罪名）`}>
+          <Row gutter={[16, 16]}>
+            {searchResult.map((crime) => (
+              <Col key={crime.id} xs={24} sm={12} md={8} lg={6}>
+                <CrimeCard crime={crime} />
+              </Col>
+            ))}
+          </Row>
+          {searchResult.length === 0 && (
+            <div className="text-center py-8 text-gray-400">
+              未找到匹配的罪名，请尝试其他关键词
+            </div>
+          )}
+        </Card>
+      ) : (
+        <div className="space-y-6">
+          {crimeCategories.map(({ category, crimes }) => (
+            <Card
+              key={category}
+              title={
+                <span>
+                  <Badge color={categoryColors[category] || 'blue'} />
+                  <span className="ml-2">{category}</span>
+                  <Text type="secondary" className="ml-2 text-sm font-normal">
+                    （{crimes.length}个罪名）
+                  </Text>
+                </span>
+              }
+            >
+              <Row gutter={[16, 16]}>
+                {crimes.map((crime) => (
+                  <Col key={crime.id} xs={24} sm={12} md={8} lg={6}>
+                    <CrimeCard crime={crime} />
+                  </Col>
+                ))}
+              </Row>
+            </Card>
+          ))}
         </div>
-      </main>
+      )}
+
+      {/* Stats */}
+      <div className="mt-8 text-center">
+        <Row gutter={24} justify="center">
+          <Col>
+            <Card size="small" className="text-center" style={{ minWidth: 140 }}>
+              <div className="text-2xl font-bold text-blue-600">{allCrimes.length}</div>
+              <div className="text-gray-500 text-sm">已录入罪名</div>
+            </Card>
+          </Col>
+          <Col>
+            <Card size="small" className="text-center" style={{ minWidth: 140 }}>
+              <div className="text-2xl font-bold text-green-600">{crimeCategories.length}</div>
+              <div className="text-gray-500 text-sm">罪名分类</div>
+            </Card>
+          </Col>
+          <Col>
+            <Card size="small" className="text-center" style={{ minWidth: 140 }}>
+              <div className="text-2xl font-bold text-orange-600">34</div>
+              <div className="text-gray-500 text-sm">量刑情节</div>
+            </Card>
+          </Col>
+        </Row>
+      </div>
     </div>
+  );
+}
+
+function CrimeCard({ crime }: { crime: Crime }) {
+  return (
+    <Link href={`/calculator?crime=${crime.id}`}>
+      <Card
+        size="small"
+        hoverable
+        className="h-full"
+      >
+        <div className="font-medium text-base mb-1">{crime.name}</div>
+        <div className="text-xs text-gray-400 mb-2">{crime.lawSource}</div>
+        <div className="text-xs text-gray-500 line-clamp-2">
+          {crime.sentencingTiers.map((t) => t.range).join('；')}
+        </div>
+      </Card>
+    </Link>
   );
 }
