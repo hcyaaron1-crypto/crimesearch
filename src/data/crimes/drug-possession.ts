@@ -25,4 +25,10 @@ export const drugPossession: Crime = {
     ]},
     { key: 'weight', label: '毒品数量', type: 'number', unit: '克', required: true, placeholder: '请输入毒品数量（克）' },
   ],
+  specialRules: [
+    '非法持有海洛因或甲基苯丙胺10克以上不满50克为"数量较大"',
+    '非法持有海洛因或甲基苯丙胺50克以上为"数量大"',
+    '不能证明持有毒品用于贩卖的，以非法持有毒品罪定罪',
+    '吸毒者在购买、运输、存储毒品过程中被查获的，如没有证据证明其是为了贩卖，按非法持有毒品罪定罪',
+  ],
 };

@@ -5,6 +5,7 @@ import { Card, Input, Tag, Typography, Row, Col, Badge, Space } from 'antd';
 import { SearchOutlined, CalculatorOutlined } from '@ant-design/icons';
 import Link from 'next/link';
 import { allCrimes, crimeCategories, searchCrimes } from '@/data/crimes';
+import { allCircumstances } from '@/data/circumstances';
 import type { Crime } from '@/lib/types';
 
 const { Title, Paragraph, Text } = Typography;
@@ -131,7 +132,7 @@ export default function HomePage() {
           </Col>
           <Col>
             <Card size="small" className="text-center" style={{ minWidth: 140 }}>
-              <div className="text-2xl font-bold text-orange-600">34</div>
+              <div className="text-2xl font-bold text-orange-600">{allCircumstances.length}</div>
               <div className="text-gray-500 text-sm">量刑情节</div>
             </Card>
           </Col>

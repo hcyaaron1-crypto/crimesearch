@@ -230,8 +230,8 @@ export const statutoryCircumstances: SentencingCircumstance[] = [
     name: '主犯',
     type: '法定',
     effect: '从重',
-    adjustmentRange: [0.0, 0.0],
-    description: '组织、领导犯罪集团进行犯罪活动的或者在共同犯罪中起主要作用的，是主犯',
+    adjustmentRange: [0.1, 0.3],
+    description: '组织、领导犯罪集团进行犯罪活动的或者在共同犯罪中起主要作用的，应按其参与或组织的全部犯罪处罚',
     legalBasis: '刑法第26条',
   },
 ];

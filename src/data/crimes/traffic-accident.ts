@@ -9,7 +9,7 @@ export const trafficAccident: Crime = {
   sentencingTiers: [
     { level: 1, range: '三年以下有期徒刑或者拘役', condition: '一般交通肇事', minMonths: 1, maxMonths: 36 },
     { level: 2, range: '三年以上七年以下有期徒刑', condition: '逃逸或有其他特别恶劣情节', minMonths: 36, maxMonths: 84 },
-    { level: 3, range: '七年以上有期徒刑', condition: '因逃逸致人死亡', minMonths: 84, maxMonths: 180 },
+    { level: 3, range: '七年以上有期徒刑（最高十五年）', condition: '因逃逸致人死亡', minMonths: 84, maxMonths: 180 },
   ],
   basePointRules: [
     { tierId: 1, description: '致一人死亡的，量刑起点为有期徒刑一年至二年', startMonths: 12 },

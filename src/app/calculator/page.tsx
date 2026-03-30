@@ -1,22 +1,31 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useMemo, useCallback, Suspense } from 'react';
 import {
   Card, Steps, Select, InputNumber, Form, Button, Checkbox, Tag,
-  Typography, Divider, Alert, Row, Col, Descriptions, Timeline, Space,
+  Typography, Divider, Alert, Row, Col, Descriptions, Timeline, Space, message,
 } from 'antd';
 import {
   CalculatorOutlined, CheckCircleOutlined, ArrowLeftOutlined,
+  EnvironmentOutlined,
 } from '@ant-design/icons';
 import { useSearchParams } from 'next/navigation';
 import { allCrimes, getCrimeById } from '@/data/crimes';
-import { allCircumstances, statutoryCircumstances, discretionaryCircumstances } from '@/data/circumstances';
-import { calculateSentencing } from '@/lib/sentencing-engine';
+import { statutoryCircumstances, discretionaryCircumstances } from '@/data/circumstances';
+import { allProvinces } from '@/data/provincial-rules';
+import { calculateSentencing, validateInputs } from '@/lib/sentencing-engine';
 import { monthsToDescription } from '@/lib/types';
-import type { Crime, SentencingResult } from '@/lib/types';
+import type { SentencingResult } from '@/lib/types';
 
-const { Title, Text, Paragraph } = Typography;
-const { Option } = Select;
+const { Title, Text } = Typography;
+
+const effectColorMap: Record<string, string> = {
+  '免除': 'green',
+  '减轻': 'cyan',
+  '从轻': 'blue',
+  '从重': 'orange',
+  '加重': 'red',
+};
 
 function CalculatorContent() {
   const searchParams = useSearchParams();
@@ -26,39 +35,68 @@ function CalculatorContent() {
   const [selectedCrimeId, setSelectedCrimeId] = useState(initialCrimeId);
   const [crimeDetails, setCrimeDetails] = useState<Record<string, number | string>>({});
   const [selectedCircumstances, setSelectedCircumstances] = useState<string[]>([]);
+  const [selectedProvince, setSelectedProvince] = useState<string>('');
   const [result, setResult] = useState<SentencingResult | null>(null);
+  const [messageApi, contextHolder] = message.useMessage();
 
   const selectedCrime = useMemo(() => getCrimeById(selectedCrimeId), [selectedCrimeId]);
 
-  const handleCrimeSelect = (crimeId: string) => {
+  const crimeOptions = useMemo(() =>
+    allCrimes.map((c) => ({ value: c.id, label: `${c.name}（${c.lawSource}）` })),
+    []
+  );
+
+  const handleCrimeSelect = useCallback((crimeId: string) => {
     setSelectedCrimeId(crimeId);
     setCrimeDetails({});
     setSelectedCircumstances([]);
     setResult(null);
     setCurrentStep(1);
-  };
+  }, []);
 
-  const handleDetailsSubmit = () => {
-    setCurrentStep(2);
-  };
-
-  const handleCircumstancesSubmit = () => {
+  const handleDetailsSubmit = useCallback(() => {
     if (!selectedCrime) return;
-    const calcResult = calculateSentencing(selectedCrime, crimeDetails, selectedCircumstances);
-    setResult(calcResult);
-    setCurrentStep(3);
-  };
+    const { valid, errors } = validateInputs(selectedCrime, crimeDetails);
+    if (!valid) {
+      messageApi.error(errors[0]);
+      return;
+    }
+    setCurrentStep(2);
+  }, [selectedCrime, crimeDetails, messageApi]);
 
-  const handleReset = () => {
+  const handleCircumstancesSubmit = useCallback(() => {
+    if (!selectedCrime) return;
+    try {
+      const calcResult = calculateSentencing(
+        selectedCrime, crimeDetails, selectedCircumstances, selectedProvince || undefined
+      );
+      setResult(calcResult);
+      setCurrentStep(3);
+    } catch (err) {
+      messageApi.error('计算出错，请检查输入数据');
+      console.error('Sentencing calculation error:', err);
+    }
+  }, [selectedCrime, crimeDetails, selectedCircumstances, selectedProvince, messageApi]);
+
+  const handleReset = useCallback(() => {
     setSelectedCrimeId('');
     setCrimeDetails({});
     setSelectedCircumstances([]);
+    setSelectedProvince('');
     setResult(null);
     setCurrentStep(0);
-  };
+  }, []);
+
+  // 统一管理情节选中（法定和酌定共享状态）
+  const handleCircumstanceChange = useCallback((id: string, checked: boolean) => {
+    setSelectedCircumstances(prev =>
+      checked ? [...prev, id] : prev.filter(c => c !== id)
+    );
+  }, []);
 
   return (
     <div>
+      {contextHolder}
       <Title level={3}>
         <CalculatorOutlined className="mr-2" />
         量刑计算器
@@ -86,10 +124,7 @@ function CalculatorContent() {
             className="w-full mb-4"
             onChange={handleCrimeSelect}
             value={selectedCrimeId || undefined}
-            options={allCrimes.map((c) => ({
-              value: c.id,
-              label: `${c.name}（${c.lawSource}）`,
-            }))}
+            options={crimeOptions}
           />
           <div className="mt-4">
             <Text type="secondary">常用罪名：</Text>
@@ -123,13 +158,30 @@ function CalculatorContent() {
           />
 
           <Form layout="vertical">
+            {/* 省份选择 */}
+            <Form.Item label={<><EnvironmentOutlined className="mr-1" />选择地区（影响数额标准）</>}>
+              <Select
+                size="large"
+                placeholder="请选择省份（可选，默认使用全国标准）"
+                allowClear
+                value={selectedProvince || undefined}
+                onChange={(val) => setSelectedProvince(val || '')}
+                options={allProvinces.map(p => ({ value: p, label: p }))}
+              />
+            </Form.Item>
+
+            <Divider />
+
             {selectedCrime.inputFields.map((field) => (
               <Form.Item
                 key={field.key}
                 label={field.label}
                 required={field.required}
+                validateStatus={
+                  field.required && crimeDetails[field.key] === undefined ? undefined : undefined
+                }
               >
-                {field.type === 'number' ? (
+                {field.type === 'number' || field.type === 'text' ? (
                   <InputNumber
                     className="w-full"
                     size="large"
@@ -138,10 +190,10 @@ function CalculatorContent() {
                     min={0}
                     value={crimeDetails[field.key] as number}
                     onChange={(val) =>
-                      setCrimeDetails((prev) => ({ ...prev, [field.key]: val || 0 }))
+                      setCrimeDetails((prev) => ({ ...prev, [field.key]: val ?? 0 }))
                     }
                   />
-                ) : field.type === 'select' ? (
+                ) : (
                   <Select
                     size="large"
                     placeholder={`请选择${field.label}`}
@@ -149,22 +201,10 @@ function CalculatorContent() {
                     onChange={(val) =>
                       setCrimeDetails((prev) => ({ ...prev, [field.key]: val }))
                     }
-                  >
-                    {field.options?.map((opt) => (
-                      <Option key={String(opt.value)} value={opt.value}>
-                        {opt.label}
-                      </Option>
-                    ))}
-                  </Select>
-                ) : (
-                  <InputNumber
-                    className="w-full"
-                    size="large"
-                    placeholder={field.placeholder}
-                    value={crimeDetails[field.key] as number}
-                    onChange={(val) =>
-                      setCrimeDetails((prev) => ({ ...prev, [field.key]: val || 0 }))
-                    }
+                    options={field.options?.map((opt) => ({
+                      value: opt.value,
+                      label: opt.label,
+                    }))}
                   />
                 )}
               </Form.Item>
@@ -207,67 +247,54 @@ function CalculatorContent() {
 
           <Title level={5}>法定量刑情节</Title>
           <div className="mb-6">
-            <Checkbox.Group
-              value={selectedCircumstances}
-              onChange={(vals) => setSelectedCircumstances(vals as string[])}
-            >
-              <Row gutter={[16, 8]}>
-                {statutoryCircumstances.map((c) => (
-                  <Col key={c.id} xs={24} sm={12}>
-                    <Checkbox value={c.id} className="w-full">
-                      <span>
-                        {c.name}
-                        <Tag
-                          color={
-                            c.effect === '免除' ? 'green' :
-                            c.effect === '减轻' ? 'cyan' :
-                            c.effect === '从轻' ? 'blue' :
-                            c.effect === '从重' ? 'orange' : 'red'
-                          }
-                          className="ml-2"
-                        >
-                          {c.effect}
-                        </Tag>
-                      </span>
-                      <div className="text-xs text-gray-400 ml-6">
-                        {c.legalBasis} | 调节幅度 {c.adjustmentRange[0] * 100}%-{c.adjustmentRange[1] * 100}%
-                      </div>
-                    </Checkbox>
-                  </Col>
-                ))}
-              </Row>
-            </Checkbox.Group>
+            <Row gutter={[16, 8]}>
+              {statutoryCircumstances.map((c) => (
+                <Col key={c.id} xs={24} sm={12}>
+                  <Checkbox
+                    checked={selectedCircumstances.includes(c.id)}
+                    onChange={(e) => handleCircumstanceChange(c.id, e.target.checked)}
+                    className="w-full"
+                  >
+                    <span>
+                      {c.name}
+                      <Tag color={effectColorMap[c.effect] || 'default'} className="ml-2">
+                        {c.effect}
+                      </Tag>
+                    </span>
+                    <div className="text-xs text-gray-400 ml-6">
+                      {c.legalBasis} | 调节幅度 {(c.adjustmentRange[0] * 100).toFixed(0)}%-{(c.adjustmentRange[1] * 100).toFixed(0)}%
+                    </div>
+                  </Checkbox>
+                </Col>
+              ))}
+            </Row>
           </div>
 
           <Divider />
 
           <Title level={5}>酌定量刑情节</Title>
           <div className="mb-6">
-            <Checkbox.Group
-              value={selectedCircumstances}
-              onChange={(vals) => setSelectedCircumstances(vals as string[])}
-            >
-              <Row gutter={[16, 8]}>
-                {discretionaryCircumstances.map((c) => (
-                  <Col key={c.id} xs={24} sm={12}>
-                    <Checkbox value={c.id} className="w-full">
-                      <span>
-                        {c.name}
-                        <Tag
-                          color={c.effect === '从轻' ? 'blue' : 'orange'}
-                          className="ml-2"
-                        >
-                          {c.effect}
-                        </Tag>
-                      </span>
-                      <div className="text-xs text-gray-400 ml-6">
-                        {c.description}
-                      </div>
-                    </Checkbox>
-                  </Col>
-                ))}
-              </Row>
-            </Checkbox.Group>
+            <Row gutter={[16, 8]}>
+              {discretionaryCircumstances.map((c) => (
+                <Col key={c.id} xs={24} sm={12}>
+                  <Checkbox
+                    checked={selectedCircumstances.includes(c.id)}
+                    onChange={(e) => handleCircumstanceChange(c.id, e.target.checked)}
+                    className="w-full"
+                  >
+                    <span>
+                      {c.name}
+                      <Tag color={effectColorMap[c.effect] || 'default'} className="ml-2">
+                        {c.effect}
+                      </Tag>
+                    </span>
+                    <div className="text-xs text-gray-400 ml-6">
+                      {c.description}
+                    </div>
+                  </Checkbox>
+                </Col>
+              ))}
+            </Row>
           </div>
 
           <div className="flex gap-4">
@@ -298,7 +325,7 @@ function CalculatorContent() {
             }
             className="mb-6"
           >
-            <Row gutter={24} className="mb-6">
+            <Row gutter={[24, 16]} className="mb-6">
               <Col xs={24} sm={8}>
                 <Card size="small" className="text-center bg-blue-50">
                   <div className="text-sm text-gray-500">量刑起点</div>
@@ -335,6 +362,9 @@ function CalculatorContent() {
             <Descriptions bordered column={1} size="small">
               <Descriptions.Item label="罪名">{result.crime.name}</Descriptions.Item>
               <Descriptions.Item label="法律依据">{result.crime.lawSource}</Descriptions.Item>
+              {selectedProvince && (
+                <Descriptions.Item label="适用地区">{selectedProvince}</Descriptions.Item>
+              )}
               <Descriptions.Item label="适用档次">
                 {result.selectedTier.condition} — {result.selectedTier.range}
               </Descriptions.Item>
